@@ -1,118 +1,119 @@
 --[[
-	Script Viewer App Module
-	
-	A script viewer that is basically a notepad
+    Dex Modernized - Script Viewer
 ]]
 
--- Common Locals
-local Main,Lib,Apps,Settings -- Main Containers
-local Explorer, Properties, ScriptViewer, Notebook -- Major Apps
-local API,RMD,env,service,plr,create,createSimple -- Main Locals
+local Main, Lib, Apps, Settings
+local env, service
 
 local function initDeps(data)
-	Main = data.Main
-	Lib = data.Lib
-	Apps = data.Apps
-	Settings = data.Settings
-
-	API = data.API
-	RMD = data.RMD
-	env = data.env
-	service = data.service
-	plr = data.plr
-	create = data.create
-	createSimple = data.createSimple
+    Main = data.Main
+    Lib = data.Lib
+    Apps = data.Apps
+    Settings = data.Settings
+    env = data.env
+    service = data.service
 end
 
 local function initAfterMain()
-	Explorer = Apps.Explorer
-	Properties = Apps.Properties
-	ScriptViewer = Apps.ScriptViewer
-	Notebook = Apps.Notebook
 end
 
 local function main()
-	local ScriptViewer = {}
+    local ScriptViewer = {}
+    ScriptViewer.CurrentObject = nil
 
-	local window,codeFrame
+    local codeBox
 
-	ScriptViewer.ViewScript = function(scr)
-		local s,source = pcall(env.decompile or function() end,scr)
-		if not s or not source then
-			source = "local test = 5\n\nlocal c = test + tick()\ngame.Workspace.Board:Destroy()\nstring.match('wow\\'f',\"yes\",3.4e-5,true)\ngame. Workspace.Wow\nfunction bar() print(54) end\n string . match() string 4 .match()"
-			source = source.."\n"..[==[
-			function a.sad() end
-			function a.b:sad() end
-			function 4.why() end
-			function a b() end
-			function string.match() end
-			function string.match.why() end
-			function local() end
-			function local.thing() end
-			string  . "sad" match
-			().magnitude = 3
-			a..b
-			a..b()
-			a...b
-			a...b()
-			a....b
-			a....b()
-			string..match()
-			string....match()
-			]==]
-		end
+    function ScriptViewer.ViewScript(scr)
+        ScriptViewer.CurrentObject = scr
+        local source = "-- Unable to read source for this script in the current environment."
+        if env.decompile then
+            local ok, result = pcall(env.decompile, scr)
+            if ok and result and result ~= "" then
+                source = result
+            end
+        end
 
-		codeFrame:SetText(source)
-		window:Show()
-	end
+        codeBox.Text = source
+        ScriptViewer.Window:SetTitle("Script Viewer - " .. scr.Name)
+        ScriptViewer.Window:Show()
+    end
 
-	ScriptViewer.Init = function()
-		window = Lib.Window.new()
-		window:SetTitle("Script Viewer")
-		window:Resize(500,400)
-		ScriptViewer.Window = window
+    function ScriptViewer.Init()
+        local window = Lib.Window.new()
+        window:SetTitle("Script Viewer")
+        window:SetSize(520, 560)
+        ScriptViewer.Window = window
 
-		codeFrame = Lib.CodeFrame.new()
-		codeFrame.Frame.Position = UDim2.new(0,0,0,20)
-		codeFrame.Frame.Size = UDim2.new(1,0,1,-20)
-		codeFrame.Frame.Parent = window.GuiElems.Content
+        local toolbar = Instance.new("Frame")
+        toolbar.Parent = window.Content
+        toolbar.BackgroundTransparency = 1
+        toolbar.Size = UDim2.new(1, 0, 0, 34)
 
-		-- TODO: REMOVE AND MAKE BETTER
-		local copy = Instance.new("TextButton",window.GuiElems.Content)
-		copy.BackgroundTransparency = 1
-		copy.Size = UDim2.new(0.5,0,0,20)
-		copy.Text = "Copy to Clipboard"
-		copy.TextColor3 = Color3.new(1,1,1)
+        local copyButton = Lib.CreateButton(toolbar, "Copy", function()
+            if env.setclipboard then
+                pcall(env.setclipboard, codeBox.Text)
+            end
+        end)
+        copyButton.Position = UDim2.fromOffset(0, 0)
 
-		copy.MouseButton1Click:Connect(function()
-			local source = codeFrame:GetText()
-			setclipboard(source)
-		end)
+        local saveButton = Lib.CreateButton(toolbar, "Save", function()
+            if not env.writefile then
+                return
+            end
+            local filename = ("dex/saved/script_%d.txt"):format(os.time())
+            pcall(env.writefile, filename, codeBox.Text)
+        end)
+        saveButton.Position = UDim2.fromOffset(100, 0)
 
-		local save = Instance.new("TextButton",window.GuiElems.Content)
-		save.BackgroundTransparency = 1
-		save.Position = UDim2.new(0.5,0,0,0)
-		save.Size = UDim2.new(0.5,0,0,20)
-		save.Text = "Save to File"
-		save.TextColor3 = Color3.new(1,1,1)
+        local editorHolder = Instance.new("Frame")
+        editorHolder.Parent = window.Content
+        editorHolder.Position = UDim2.fromOffset(0, 42)
+        editorHolder.Size = UDim2.new(1, 0, 1, -42)
+        editorHolder.BackgroundColor3 = Settings.Theme.CodeBg
+        editorHolder.BorderSizePixel = 0
+        local corner = Instance.new("UICorner")
+        corner.Parent = editorHolder
+        corner.CornerRadius = UDim.new(0, 10)
+        local stroke = Instance.new("UIStroke")
+        stroke.Parent = editorHolder
+        stroke.Color = Settings.Theme.Outline
+        stroke.Thickness = 1
 
-		save.MouseButton1Click:Connect(function()
-			local source = codeFrame:GetText()
-			local filename = "Place_"..game.PlaceId.."_Script_"..os.time()..".txt"
+        codeBox = Instance.new("TextBox")
+        codeBox.Parent = editorHolder
+        codeBox.MultiLine = true
+        codeBox.ClearTextOnFocus = false
+        codeBox.TextEditable = false
+        codeBox.TextWrapped = false
+        codeBox.RichText = false
+        codeBox.TextXAlignment = Enum.TextXAlignment.Left
+        codeBox.TextYAlignment = Enum.TextYAlignment.Top
+        codeBox.BackgroundTransparency = 1
+        codeBox.Position = UDim2.fromOffset(12, 12)
+        codeBox.Size = UDim2.new(1, -24, 1, -24)
+        codeBox.Font = Enum.Font.Code
+        codeBox.TextSize = 14
+        codeBox.TextColor3 = Settings.Theme.Text
+        codeBox.Text = "-- Select a script in Explorer, or right click one to open it."
 
-			writefile(filename,source)
-			if movefileas then -- TODO: USE ENV
-				movefileas(filename,".txt")
-			end
-		end)
-	end
+        local scroll = Instance.new("ScrollingFrame")
+        scroll.Parent = editorHolder
+        scroll.BackgroundTransparency = 1
+        scroll.Size = UDim2.new(1, 0, 1, 0)
+        scroll.ScrollBarThickness = 6
+        scroll.ScrollBarImageColor3 = Settings.Theme.Accent
+        codeBox.Parent = scroll
+        codeBox.AutomaticSize = Enum.AutomaticSize.Y
+        codeBox:GetPropertyChangedSignal("TextBounds"):Connect(function()
+            scroll.CanvasSize = UDim2.fromOffset(0, math.max(codeBox.TextBounds.Y + 30, scroll.AbsoluteSize.Y))
+        end)
+    end
 
-	return ScriptViewer
+    return ScriptViewer
 end
 
--- TODO: Remove when open source
 if gethsfuncs then
-	_G.moduleData = {InitDeps = initDeps, InitAfterMain = initAfterMain, Main = main}
+    _G.moduleData = {InitDeps = initDeps, InitAfterMain = initAfterMain, Main = main}
 else
-	return {InitDeps = initDeps, InitAfterMain = initAfterMain, Main = main}
+    return {InitDeps = initDeps, InitAfterMain = initAfterMain, Main = main}
 end
